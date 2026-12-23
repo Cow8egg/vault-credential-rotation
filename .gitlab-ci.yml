@@ -1,0 +1,13 @@
+# A dedicated, disposable shell runner supplies the pinned tools in README.
+variables:
+  GIT_DEPTH: "0"
+verify:
+  tags: [rotation-isolated]
+  timeout: 20m
+  script:
+    - |
+      result=0
+      bash lab verify || result=1
+      bash ci/guard.sh || result=1
+      bash ci/audit.sh || result=1
+      exit "$result"

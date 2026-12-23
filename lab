@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Usage: bash lab [verify|build|docker|kind|help]
+set -euo pipefail
+cd "$(dirname "$0")"
+export GOTOOLCHAIN=local
+build(){
+ bash ci/cloud-test.sh
+ mkdir -p .build
+ # Never let stale classes or unlisted libraries enter either runtime image.
+ rm -rf .build/classes .build/lib .build/test
+ mkdir -p .build/classes .build/lib .build/test
+ while read -r hash path; do
+   file=".build/lib/${path##*/}"
+   curl -fsS --max-time 60 --retry 2 "https://repo.maven.apache.org/maven2/$path" -o "$file"
+   echo "$hash  $file" | shasum -a 256 -c -
+ done < service/dependencies.lock
+ javac --release 21 -Xlint:all -Werror -cp '.build/lib/*' -d .build/classes service/src/drill/*.java
+ javac --release 21 -Xlint:all -Werror -cp '.build/classes:.build/lib/*' -d .build/test service/test/*.java
+ java -cp '.build/test:.build/classes:.build/lib/*' drill.DeadlineTest
+ javadoc -quiet -Xdoclint:all -Werror -d .build/docs -classpath '.build/lib/*' service/src/drill/*.java
+ case $(docker version --format '{{.Server.Arch}}') in
+   arm64) arch=arm64 ;;
+   amd64) arch=amd64 ;;
+   *) echo 'Use a Linux arm64 or amd64 Docker engine.' >&2; exit 2 ;;
+ esac
+ (
+   cd controller
+   test -z "$(gofmt -l *.go)"
+   go mod download
+   go mod verify
+   go vet ./...
+   go test -count=1 -v ./...
+   GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -mod=readonly -trimpath -o ../.build/controller .
+ )
+ for target in controller service; do
+   docker build --target "$target" -t "rotation-$target:lab" .
+ done
+}
+case "${1:-verify}" in
+ verify) build; bash ci/docker.sh ;;
+ build) build ;;
+ docker) bash ci/docker.sh ;;
+ kind) bash deploy/kube.sh kind ;;
+ help|-h|--help) echo 'bash lab [verify (build, test and run) | build | docker (offline) | kind (local Kubernetes)]' ;;
+ *) echo "Invalid command. Try bash lab help." >&2; exit 2 ;;
+esac

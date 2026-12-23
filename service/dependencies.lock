@@ -1,0 +1,5 @@
+2be45c641b841e81df87292e181f2c203500c5f0e9a1676f135927387f3cf40b com/zaxxer/HikariCP/7.1.0/HikariCP-7.1.0.jar
+9776fca62dfc84f312d5c1aff9791f6f3cf56d518a8eca4a3a8dca7a95ef8881 org/postgresql/postgresql/42.7.15/postgresql-42.7.15.jar
+7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832 org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar
+3716f83649ec66161a2edefd4f49df34d1dd1c51cdcf941996c6987260f0a829 org/slf4j/slf4j-nop/2.0.17/slf4j-nop-2.0.17.jar
+1c12e69c46a89eef0d503b7e34bf9c9571e7e1d1b01e700b64bfea6f09c9b0c2 com/fasterxml/jackson/core/jackson-core/2.23.1/jackson-core-2.23.1.jar

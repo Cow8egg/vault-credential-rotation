@@ -1,0 +1,4 @@
+**
+!.build/controller
+!.build/classes/**
+!.build/lib/*.jar

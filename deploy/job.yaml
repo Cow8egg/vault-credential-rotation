@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rotation
+  namespace: LAB_NAME
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: LAB_NAME
+rules:
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: LAB_NAME
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: LAB_NAME
+subjects:
+  - kind: ServiceAccount
+    name: rotation
+    namespace: LAB_NAME
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: drill
+  namespace: LAB_NAME
+spec:
+  activeDeadlineSeconds: 180
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: rotation
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: service
+          restartPolicy: Always
+          image: SERVICE_IMAGE
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests: {memory: 128Mi, cpu: 100m}
+            limits: {memory: 320Mi, cpu: "1"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+            runAsUser: 10001
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: jtmp, mountPath: /tmp}
+            - {name: identity, mountPath: /identity, readOnly: true}
+      containers:
+        - name: controller
+          image: CONTROLLER_IMAGE
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: LAB_K8S, value: "1"}
+          resources:
+            requests: {memory: 256Mi, cpu: 200m}
+            limits: {memory: 768Mi, cpu: "2"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+            runAsUser: 70
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+            - name: reviewer
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+      volumes:
+        - name: scratch
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
+        - name: jtmp
+          emptyDir: {medium: Memory, sizeLimit: 32Mi}
+        - name: identity
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, audience: rotation, expirationSeconds: 600}
+        - name: reviewer
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - {key: ca.crt, path: ca.crt}
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
